@@ -1,0 +1,79 @@
+name: macOS DMG build
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos-dmg.yml'
+  pull_request:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos-dmg.yml'
+  workflow_dispatch:
+    inputs:
+      include_embedded_server:
+        description: 'Bundle embedded PostgreSQL + Node + backend + web into the DMG'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  build-macos-dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            artifact: OrderRestro-macOS-AppleSilicon.dmg
+          - arch: x86_64
+            runner: macos-15-intel
+            artifact: OrderRestro-macOS-Intel.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 & pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable Corepack / pnpm
+        run: corepack enable
+
+      - name: Cache macOS server downloads
+        uses: actions/cache@v4
+        with:
+          path: macos/out/download-cache
+          key: macos-server-downloads-${{ matrix.arch }}-node22.23.2-pg16.15.0
+
+      - name: Build macOS DMG (${{ matrix.arch }})
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          ARGS="--arch ${{ matrix.arch }} --include-embedded-server"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.include_embedded_server }}" = "false" ]; then
+            ARGS="--arch ${{ matrix.arch }}"
+          fi
+          if [ -n "$SIGN_IDENTITY" ]; then
+            ARGS="$ARGS --sign-identity \"$SIGN_IDENTITY\""
+          fi
+          eval "./macos/scripts/build-macos-dmg.sh $ARGS"
+
+      - name: Verify DMG & app bundle
+        run: |
+          test -f "macos/out/${{ matrix.artifact }}"
+          hdiutil attach "macos/out/${{ matrix.artifact }}" -nobrowse -mountpoint /tmp/orderrestro-dmg-verify
+          test -d "/tmp/orderrestro-dmg-verify/OrderRestro.app"
+          test -f "/tmp/orderrestro-dmg-verify/OrderRestro.app/Contents/MacOS/OrderRestro"
+          test -f "/tmp/orderrestro-dmg-verify/OrderRestro.app/Contents/Resources/server/postgres/bin/pg_ctl"
+          test -f "/tmp/orderrestro-dmg-verify/OrderRestro.app/Contents/Resources/server/node/bin/node"
+          hdiutil detach /tmp/orderrestro-dmg-verify
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: macos/out/${{ matrix.artifact }}
+          if-no-files-found: error

@@ -13,6 +13,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon _icon;
 
     public event Action? OpenRequested;
+    public event Action? ServerStatusRequested;
     public event Action? StopAndExitRequested;
     public event Action? RemoveDataAndUninstallRequested;
 
@@ -21,6 +22,8 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenuStrip();
         var open = new ToolStripMenuItem("Open Nodedr OrderRestro");
         open.Click += (_, _) => OpenRequested?.Invoke();
+        var status = new ToolStripMenuItem("Server && Network Status…");
+        status.Click += (_, _) => ServerStatusRequested?.Invoke();
         var viewLogs = new ToolStripMenuItem("View server logs");
         viewLogs.Click += (_, _) =>
         {
@@ -33,6 +36,7 @@ internal sealed class TrayIcon : IDisposable
         removeData.Click += (_, _) => RemoveDataAndUninstallRequested?.Invoke();
 
         menu.Items.Add(open);
+        menu.Items.Add(status);
         menu.Items.Add(viewLogs);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(stopAndExit);

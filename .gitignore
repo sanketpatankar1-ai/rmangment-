@@ -19,3 +19,19 @@ docker-compose.override.yml
 # own ./out directory; these are only produced by a local `dotnet build`.
 windows/msix/Launcher/bin/
 windows/msix/Launcher/obj/
+windows/msix/out/
+
+# macOS desktop build & DMG artifacts
+macos/out/
+macos/OrderRestro/.build/
+
+# Certificates, signing keys, and database dumps
+*.pfx
+*.cer
+*.p12
+*.mobileprovision
+*.dump
+*.sqlite
+*.db
+pgdata/
+uploads/

@@ -86,6 +86,10 @@ internal sealed class MainForm : Form
             fileMenu.DropDownItems.Add(new ToolStripSeparator());
         }
 
+        var serverStatus = new ToolStripMenuItem("Server && Network Status…");
+        serverStatus.Click += (_, _) => ShowServerStatus();
+        fileMenu.DropDownItems.Add(serverStatus);
+
         // Two-way sync with a central server lives on the web settings page
         // (it needs the signed-in owner's session); embedded installs only,
         // since a thin client already works directly on the server's data.
@@ -415,6 +419,12 @@ internal sealed class MainForm : Form
             if (InvokeRequired) { BeginInvoke((Action)RestoreFromTray); return; }
             RestoreFromTray();
         };
+        _tray.ServerStatusRequested += () =>
+        {
+            if (InvokeRequired) { BeginInvoke((Action)(() => { RestoreFromTray(); ShowServerStatus(); })); return; }
+            RestoreFromTray();
+            ShowServerStatus();
+        };
         _tray.StopAndExitRequested += async () =>
         {
             if (InvokeRequired) { BeginInvoke((Action)(async () => await StopServerAndExitAsync())); return; }
@@ -692,6 +702,75 @@ internal sealed class MainForm : Form
         Controls.Add(wrapper);
         wrapper.BringToFront();
         _fatalErrorPanel = wrapper;
+    }
+
+    private void ShowServerStatus()
+    {
+        using var dialog = new ServerStatusForm(
+            _config,
+            _supervisor,
+            startServerAsync: async () =>
+            {
+                if (_supervisor is null)
+                {
+                    await StartEmbeddedServerAsync();
+                }
+                else
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+                    await _supervisor.StartAsync(cts.Token);
+                }
+            },
+            stopServerAsync: async () =>
+            {
+                if (_supervisor is not null) await _supervisor.StopAsync();
+            },
+            reloadWeb: () =>
+            {
+                if (_webView.CoreWebView2 is not null) Navigate();
+            },
+            switchMode: () => _ = SwitchModeAsync());
+        dialog.ShowDialog(this);
+    }
+
+    private async Task SwitchModeAsync()
+    {
+        using var choiceDialog = new FirstRunChoiceForm();
+        if (choiceDialog.ShowDialog(this) != DialogResult.OK || choiceDialog.Result is null) return;
+
+        if (choiceDialog.Result == FirstRunChoice.Embedded)
+        {
+            _config.Mode = "embedded";
+            _config.ServerUrl = $"http://localhost:{ServerPaths.WebPort}";
+            _config.Save();
+            Controls.Remove(MainMenuStrip);
+            BuildMenu();
+            if (await StartEmbeddedServerAsync() && _webView.CoreWebView2 is not null)
+            {
+                Navigate();
+            }
+        }
+        else
+        {
+            using var settingsDialog = new ServerSettingsForm(_config.IsEmbedded ? string.Empty : _config.ServerUrl);
+            if (settingsDialog.ShowDialog(this) != DialogResult.OK || settingsDialog.Result is null) return;
+
+            if (_supervisor is not null)
+            {
+                await _supervisor.StopAsync();
+                _supervisor.Dispose();
+                _supervisor = null;
+            }
+            _tray?.Dispose();
+            _tray = null;
+
+            _config.Mode = "remote";
+            _config.ServerUrl = settingsDialog.Result;
+            _config.Save();
+            Controls.Remove(MainMenuStrip);
+            BuildMenu();
+            if (_webView.CoreWebView2 is not null) Navigate();
+        }
     }
 
     private async Task ChangeServerAsync(bool isFirstRun = false)

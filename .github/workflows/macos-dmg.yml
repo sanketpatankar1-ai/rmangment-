@@ -32,10 +32,10 @@ jobs:
             artifact: OrderRestro-macOS-Intel.dmg
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js 22 & pnpm
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -43,7 +43,7 @@ jobs:
         run: corepack enable
 
       - name: Cache macOS server downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: macos/out/download-cache
           key: macos-server-downloads-${{ matrix.arch }}-node22.23.2-pg16.15.0
@@ -72,7 +72,7 @@ jobs:
           hdiutil detach /tmp/orderrestro-dmg-verify
 
       - name: Upload DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: macos/out/${{ matrix.artifact }}
